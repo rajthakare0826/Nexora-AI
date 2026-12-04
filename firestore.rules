@@ -1,0 +1,390 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'rajthakare0826@gmail.com'
+      );
+    }
+
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list && listVal.size() <= maxItems && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidMapList(listVal, maxItems) {
+      return listVal is list && listVal.size() <= maxItems && (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'fullName', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'fullName', 'currentRole', 'targetRole', 'experienceYears', 'skills', 'education', 'updatedAt'])
+        && data.userId is string && data.userId == userId
+        && data.fullName is string && data.fullName.size() <= 120
+        && isOptionalString(data, 'currentRole', 120)
+        && isOptionalString(data, 'targetRole', 120)
+        && isOptionalString(data, 'experienceYears', 40)
+        && isOptionalString(data, 'education', 250)
+        && (!('skills' in data) || isValidStringList(data.skills, 50))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserChat(data, userId) {
+      return data.keys().hasAll(['userId', 'role', 'content', 'timestamp', 'botRole'])
+        && data.keys().hasOnly(['userId', 'role', 'content', 'timestamp', 'botRole', 'modelUsed'])
+        && data.userId is string && data.userId == userId
+        && data.role is string && data.role in ['user', 'assistant'] && data.role.size() <= 20
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 32000
+        && data.timestamp is number && data.timestamp > 0
+        && data.botRole is string && data.botRole.size() >= 1 && data.botRole.size() <= 60
+        && isOptionalString(data, 'modelUsed', 80);
+    }
+
+    function isValidResumeAnalysis(data, userId) {
+      return data.keys().hasAll(['userId', 'timestamp', 'targetRole', 'atsScore', 'summary'])
+        && data.keys().hasOnly([
+          'userId', 'timestamp', 'targetRole', 'fileName', 'sequence', 'sequenceFeedback',
+          'atsScore', 'summary', 'strengths', 'weaknesses', 'improvements',
+          'missingKeywords', 'recommendedRoles', 'extractedText', 'sectionAnalysis', 'suggestedFormatting'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.timestamp is number && data.timestamp > 0
+        && data.targetRole is string && data.targetRole.size() >= 1 && data.targetRole.size() <= 200
+        && isOptionalString(data, 'fileName', 255)
+        && (!('sequence' in data) || (data.sequence is string && data.sequence in ['fresher', 'experienced', 'switcher'] && data.sequence.size() <= 30))
+        && isOptionalString(data, 'sequenceFeedback', 5000)
+        && data.atsScore is number && data.atsScore >= 0 && data.atsScore <= 100
+        && data.summary is string && data.summary.size() <= 5000
+        && (!('strengths' in data) || isValidStringList(data.strengths, 50))
+        && (!('weaknesses' in data) || isValidStringList(data.weaknesses, 50))
+        && (!('improvements' in data) || isValidStringList(data.improvements, 50))
+        && (!('missingKeywords' in data) || isValidStringList(data.missingKeywords, 50))
+        && (!('recommendedRoles' in data) || isValidStringList(data.recommendedRoles, 30))
+        && isOptionalString(data, 'extractedText', 50000)
+        && (!('sectionAnalysis' in data) || data.sectionAnalysis is map)
+        && isOptionalString(data, 'suggestedFormatting', 3000);
+    }
+
+    function isValidGeneratedResume(data, userId) {
+      return data.keys().hasAll(['userId', 'timestamp', 'targetRole', 'sequence', 'fullName', 'markdownResume'])
+        && data.keys().hasOnly([
+          'userId', 'timestamp', 'targetRole', 'sequence', 'templateStyle', 'fullName',
+          'markdownResume', 'atsScoreEstimate', 'atsHighlights', 'proTips', 'structuredData'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.timestamp is number && data.timestamp > 0
+        && data.targetRole is string && data.targetRole.size() >= 1 && data.targetRole.size() <= 200
+        && data.sequence is string && data.sequence in ['fresher', 'experienced', 'switcher'] && data.sequence.size() <= 30
+        && (!('templateStyle' in data) || (data.templateStyle is string && data.templateStyle in ['modern', 'classic', 'minimal'] && data.templateStyle.size() <= 30))
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150
+        && data.markdownResume is string && data.markdownResume.size() >= 1 && data.markdownResume.size() <= 50000
+        && (!('atsScoreEstimate' in data) || (data.atsScoreEstimate is number && data.atsScoreEstimate >= 0 && data.atsScoreEstimate <= 100))
+        && (!('atsHighlights' in data) || isValidStringList(data.atsHighlights, 25))
+        && (!('proTips' in data) || isValidStringList(data.proTips, 25))
+        && (!('structuredData' in data) || data.structuredData is map);
+    }
+
+    function isValidRoadmap(data, userId) {
+      return data.keys().hasAll(['userId', 'timestamp', 'career', 'title'])
+        && data.keys().hasOnly([
+          'userId', 'timestamp', 'career', 'currentLevel', 'title', 'description',
+          'phases', 'estimatedSalaryRange', 'requiredCertifications', 'nextStepsAdvice'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.timestamp is number && data.timestamp > 0
+        && data.career is string && data.career.size() >= 1 && data.career.size() <= 200
+        && isOptionalString(data, 'currentLevel', 60)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 250
+        && isOptionalString(data, 'description', 5000)
+        && (!('phases' in data) || isValidMapList(data.phases, 20))
+        && isOptionalString(data, 'estimatedSalaryRange', 150)
+        && (!('requiredCertifications' in data) || isValidStringList(data.requiredCertifications, 30))
+        && isOptionalString(data, 'nextStepsAdvice', 3000);
+    }
+
+    function isValidInterview(data, userId) {
+      return data.keys().hasAll(['userId', 'timestamp', 'role', 'isCompleted', 'qaList'])
+        && data.keys().hasOnly([
+          'userId', 'timestamp', 'candidateName', 'role', 'experienceLevel', 'yearsOfExperience',
+          'technicalSkills', 'resumeText', 'difficulty', 'durationMinutes', 'company',
+          'qaList', 'currentQuestion', 'isCompleted', 'averageScore', 'finalReport'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.timestamp is number && data.timestamp > 0
+        && isOptionalString(data, 'candidateName', 150)
+        && data.role is string && data.role.size() >= 1 && data.role.size() <= 150
+        && isOptionalString(data, 'experienceLevel', 80)
+        && isOptionalString(data, 'yearsOfExperience', 30)
+        && isOptionalString(data, 'technicalSkills', 1000)
+        && isOptionalString(data, 'resumeText', 25000)
+        && isOptionalString(data, 'difficulty', 40)
+        && (!('durationMinutes' in data) || (data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 180))
+        && isOptionalString(data, 'company', 150)
+        && isValidMapList(data.qaList, 30)
+        && isOptionalString(data, 'currentQuestion', 1000)
+        && data.isCompleted is bool
+        && (!('averageScore' in data) || (data.averageScore is number && data.averageScore >= 0 && data.averageScore <= 100))
+        && (!('finalReport' in data) || data.finalReport is map);
+    }
+
+    function isValidSkillGap(data, userId) {
+      return data.keys().hasAll(['userId', 'timestamp', 'targetCareer', 'careerReadinessScore'])
+        && data.keys().hasOnly([
+          'userId', 'timestamp', 'targetCareer', 'currentEducation', 'currentSkills',
+          'missingSkills', 'learningPath', 'recommendedProjects', 'recommendedCertifications',
+          'estimatedLearningTime', 'careerReadinessScore', 'overallSummary'
+        ])
+        && data.userId is string && data.userId == userId
+        && data.timestamp is number && data.timestamp > 0
+        && data.targetCareer is string && data.targetCareer.size() >= 1 && data.targetCareer.size() <= 200
+        && isOptionalString(data, 'currentEducation', 250)
+        && (!('currentSkills' in data) || isValidStringList(data.currentSkills, 50))
+        && (!('missingSkills' in data) || isValidMapList(data.missingSkills, 50))
+        && (!('learningPath' in data) || isValidMapList(data.learningPath, 30))
+        && (!('recommendedProjects' in data) || isValidMapList(data.recommendedProjects, 30))
+        && (!('recommendedCertifications' in data) || isValidMapList(data.recommendedCertifications, 30))
+        && isOptionalString(data, 'estimatedLearningTime', 120)
+        && data.careerReadinessScore is number && data.careerReadinessScore >= 0 && data.careerReadinessScore <= 100
+        && isOptionalString(data, 'overallSummary', 5000);
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['name', 'email', 'activity', 'timestamp', 'status', 'device', 'browser', 'os', 'details'])
+        && data.keys().hasOnly(['name', 'email', 'activity', 'timestamp', 'status', 'device', 'browser', 'os', 'details'])
+        && data.name is string && data.name.size() <= 150
+        && data.email is string && data.email.size() <= 200
+        && data.activity is string && data.activity.size() >= 1 && data.activity.size() <= 100
+        && data.timestamp is number && data.timestamp > 0
+        && data.status is string && data.status in ['Success', 'Pending', 'Failed'] && data.status.size() <= 20
+        && data.device is string && data.device.size() <= 30
+        && data.browser is string && data.browser.size() <= 30
+        && data.os is string && data.os.size() <= 30
+        && data.details is string && data.details.size() <= 1000;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['fullName', 'email', 'subject', 'message', 'createdAt', 'status'])
+        && data.keys().hasOnly(['fullName', 'email', 'subject', 'message', 'createdAt', 'status'])
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 200
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 4000
+        && data.createdAt is timestamp
+        && data.status is string && data.status in ['New', 'In Progress', 'Answered', 'Resolved', 'Closed'] && data.status.size() <= 30;
+    }
+
+    // -------------------------------------------------------------------------
+    // User-Specific Collections (Zero-Trust Owner Isolation)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if (isVerifiedOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /profile/{profileId} {
+        allow get: if (isVerifiedOwner(userId) || isAdmin()) && isValidId(profileId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(profileId)
+          && hasValidParentUser(userId)
+          && isValidUserProfile(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(profileId)
+          && hasValidParentUser(userId)
+          && isValidUserProfile(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'currentRole', 'targetRole', 'experienceYears', 'skills', 'education', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(profileId);
+      }
+
+      match /chats/{chatId} {
+        allow get: if (isVerifiedOwner(userId) || isAdmin()) && isValidId(chatId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(chatId)
+          && hasValidParentUser(userId)
+          && isValidUserChat(incoming(), userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(chatId);
+      }
+
+      match /resume_analyses/{analysisId} {
+        allow get: if (isVerifiedOwner(userId) || isAdmin()) && isValidId(analysisId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(analysisId)
+          && hasValidParentUser(userId)
+          && isValidResumeAnalysis(incoming(), userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(analysisId);
+      }
+
+      match /generated_resumes/{resumeId} {
+        allow get: if (isVerifiedOwner(userId) || isAdmin()) && isValidId(resumeId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(resumeId)
+          && hasValidParentUser(userId)
+          && isValidGeneratedResume(incoming(), userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(resumeId);
+      }
+
+      match /roadmaps/{roadmapId} {
+        allow get: if (isVerifiedOwner(userId) || isAdmin()) && isValidId(roadmapId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(roadmapId)
+          && hasValidParentUser(userId)
+          && isValidRoadmap(incoming(), userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(roadmapId);
+      }
+
+      match /interviews/{interviewId} {
+        allow get: if (isVerifiedOwner(userId) || isAdmin()) && isValidId(interviewId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(interviewId)
+          && hasValidParentUser(userId)
+          && isValidInterview(incoming(), userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(interviewId);
+      }
+
+      match /skillgaps/{skillgapId} {
+        allow get: if (isVerifiedOwner(userId) || isAdmin()) && isValidId(skillgapId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(skillgapId)
+          && hasValidParentUser(userId)
+          && isValidSkillGap(incoming(), userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(skillgapId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Platform Activities & Contact Inquiries (PII Isolated to Admin Reads)
+    // -------------------------------------------------------------------------
+    match /activities/{activityId} {
+      allow get: if isAdmin() && isValidId(activityId);
+      allow list: if isAdmin();
+      allow create: if isValidId(activityId) && isValidActivity(incoming());
+      allow update, delete: if false;
+    }
+
+    match /contacts/{contactId} {
+      allow get: if isAdmin() && isValidId(contactId);
+      allow list: if isAdmin();
+      allow create: if isValidId(contactId)
+        && isValidContact(incoming())
+        && incoming().status == 'New'
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(contactId)
+        && isValidContact(incoming())
+        && existing().status != 'Closed'
+        && incoming().createdAt == existing().createdAt
+        && incoming().fullName == existing().fullName
+        && incoming().email == existing().email
+        && incoming().subject == existing().subject
+        && incoming().message == existing().message
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() && isValidId(contactId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Admin Allowlist (Read-only self check; managed via Firebase Console)
+    // -------------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId) && isValidId(adminId);
+      allow list, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Server Integration Configs (Locked down from client reads/writes)
+    // -------------------------------------------------------------------------
+    match /microsoft_integration/{docId} {
+      allow read, write: if false;
+    }
+
+    match /google_integration/{docId} {
+      allow read, write: if false;
+    }
+  }
+}

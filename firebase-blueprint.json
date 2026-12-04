@@ -1,0 +1,239 @@
+{
+  "entities": {
+    "user": {
+      "title": "User Account",
+      "description": "Root user record synchronized upon Google Sign-In or verified registration",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "user_profile": {
+      "title": "User Career Profile",
+      "description": "Personalized career metadata used by AI Career Coach and Interviewer",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "currentRole": { "type": "string", "maxLength": 120 },
+        "targetRole": { "type": "string", "maxLength": 120 },
+        "experienceYears": { "type": "string", "maxLength": 40 },
+        "skills": { "type": "array" },
+        "education": { "type": "string", "maxLength": 250 },
+        "updatedAt": { "type": "object" }
+      },
+      "required": ["userId", "fullName", "updatedAt"]
+    },
+    "user_chat": {
+      "title": "User Chat Message",
+      "description": "A single multi-turn chat message persisted per user and coach persona",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"], "maxLength": 20 },
+        "content": { "type": "string", "maxLength": 32000 },
+        "timestamp": { "type": "number" },
+        "botRole": { "type": "string", "maxLength": 60 },
+        "modelUsed": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["userId", "role", "content", "timestamp", "botRole"]
+    },
+    "user_resume_analysis": {
+      "title": "User Resume Analysis",
+      "description": "ATS scoring and resume audit report",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "number" },
+        "targetRole": { "type": "string", "maxLength": 200 },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "sequence": { "type": "string", "enum": ["fresher", "experienced", "switcher"], "maxLength": 30 },
+        "sequenceFeedback": { "type": "string", "maxLength": 5000 },
+        "atsScore": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 5000 },
+        "strengths": { "type": "array" },
+        "weaknesses": { "type": "array" },
+        "improvements": { "type": "array" },
+        "missingKeywords": { "type": "array" },
+        "recommendedRoles": { "type": "array" },
+        "extractedText": { "type": "string", "maxLength": 50000 },
+        "sectionAnalysis": { "type": "object" },
+        "suggestedFormatting": { "type": "string", "maxLength": 3000 }
+      },
+      "required": ["userId", "timestamp", "targetRole", "atsScore", "summary"]
+    },
+    "user_generated_resume": {
+      "title": "User Generated Resume",
+      "description": "ATS-compliant resume crafted by AI Resume Builder",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "number" },
+        "targetRole": { "type": "string", "maxLength": 200 },
+        "sequence": { "type": "string", "enum": ["fresher", "experienced", "switcher"], "maxLength": 30 },
+        "templateStyle": { "type": "string", "enum": ["modern", "classic", "minimal"], "maxLength": 30 },
+        "fullName": { "type": "string", "maxLength": 150 },
+        "markdownResume": { "type": "string", "maxLength": 50000 },
+        "atsScoreEstimate": { "type": "number" },
+        "atsHighlights": { "type": "array" },
+        "proTips": { "type": "array" },
+        "structuredData": { "type": "object" }
+      },
+      "required": ["userId", "timestamp", "targetRole", "sequence", "fullName", "markdownResume"]
+    },
+    "user_roadmap": {
+      "title": "User Career Roadmap",
+      "description": "A customized AI career path roadmap",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "number" },
+        "career": { "type": "string", "maxLength": 200 },
+        "currentLevel": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 250 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "phases": { "type": "array" },
+        "estimatedSalaryRange": { "type": "string", "maxLength": 150 },
+        "requiredCertifications": { "type": "array" },
+        "nextStepsAdvice": { "type": "string", "maxLength": 3000 }
+      },
+      "required": ["userId", "timestamp", "career", "title"]
+    },
+    "user_interview": {
+      "title": "User Interview Session",
+      "description": "Mock interview assistant transcript and 100-point report",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "number" },
+        "candidateName": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "maxLength": 150 },
+        "experienceLevel": { "type": "string", "maxLength": 80 },
+        "yearsOfExperience": { "type": "string", "maxLength": 30 },
+        "technicalSkills": { "type": "string", "maxLength": 1000 },
+        "resumeText": { "type": "string", "maxLength": 25000 },
+        "difficulty": { "type": "string", "maxLength": 40 },
+        "durationMinutes": { "type": "number" },
+        "company": { "type": "string", "maxLength": 150 },
+        "qaList": { "type": "array" },
+        "currentQuestion": { "type": "string", "maxLength": 1000 },
+        "isCompleted": { "type": "boolean" },
+        "averageScore": { "type": "number" },
+        "finalReport": { "type": "object" }
+      },
+      "required": ["userId", "timestamp", "role", "isCompleted", "qaList"]
+    },
+    "user_skillgap": {
+      "title": "User Skill Gap",
+      "description": "Skill gap assessment report",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "number" },
+        "targetCareer": { "type": "string", "maxLength": 200 },
+        "currentEducation": { "type": "string", "maxLength": 250 },
+        "currentSkills": { "type": "array" },
+        "missingSkills": { "type": "array" },
+        "learningPath": { "type": "array" },
+        "recommendedProjects": { "type": "array" },
+        "recommendedCertifications": { "type": "array" },
+        "estimatedLearningTime": { "type": "string", "maxLength": 120 },
+        "careerReadinessScore": { "type": "number" },
+        "overallSummary": { "type": "string", "maxLength": 5000 }
+      },
+      "required": ["userId", "timestamp", "targetCareer", "careerReadinessScore"]
+    },
+    "activity": {
+      "title": "Activity Log",
+      "description": "Platform activity record for administrative real-time charts and feed",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 150 },
+        "email": { "type": "string", "maxLength": 200 },
+        "activity": { "type": "string", "maxLength": 100 },
+        "timestamp": { "type": "number" },
+        "status": { "type": "string", "enum": ["Success", "Pending", "Failed"], "maxLength": 20 },
+        "device": { "type": "string", "maxLength": 30 },
+        "browser": { "type": "string", "maxLength": 30 },
+        "os": { "type": "string", "maxLength": 30 },
+        "details": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["name", "email", "activity", "timestamp", "status", "device", "browser", "os", "details"]
+    },
+    "contact": {
+      "title": "Contact Form Inquiry",
+      "description": "A single contact form inquiry submission",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "maxLength": 150 },
+        "email": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "object" },
+        "status": { "type": "string", "enum": ["New", "In Progress", "Answered", "Resolved", "Closed"], "maxLength": 30 }
+      },
+      "required": ["fullName", "email", "subject", "message", "createdAt", "status"]
+    },
+    "admin_record": {
+      "title": "Admin Allowlist Record",
+      "description": "Administrator privilege marker document",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "grantedAt": { "type": "object" }
+      },
+      "required": ["email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "user",
+      "description": "User root identity document"
+    },
+    "users/{userId}/profile/{profileId}": {
+      "schema": "user_profile",
+      "description": "User personalized career profile document"
+    },
+    "users/{userId}/chats/{chatId}": {
+      "schema": "user_chat",
+      "description": "User multi-turn career chat session history"
+    },
+    "users/{userId}/resume_analyses/{analysisId}": {
+      "schema": "user_resume_analysis",
+      "description": "User resume analysis reports"
+    },
+    "users/{userId}/generated_resumes/{resumeId}": {
+      "schema": "user_generated_resume",
+      "description": "User AI-generated ATS resumes"
+    },
+    "users/{userId}/roadmaps/{roadmapId}": {
+      "schema": "user_roadmap",
+      "description": "User generated career roadmaps"
+    },
+    "users/{userId}/interviews/{interviewId}": {
+      "schema": "user_interview",
+      "description": "User simulated interview sessions"
+    },
+    "users/{userId}/skillgaps/{skillgapId}": {
+      "schema": "user_skillgap",
+      "description": "User skill gap analysis reports"
+    },
+    "activities/{activityId}": {
+      "schema": "activity",
+      "description": "Platform activity logs (admin read-only)"
+    },
+    "contacts/{contactId}": {
+      "schema": "contact",
+      "description": "Contact form submissions (admin managed)"
+    },
+    "admins/{adminId}": {
+      "schema": "admin_record",
+      "description": "Admin role allowlist"
+    }
+  }
+}
